@@ -9,10 +9,10 @@ module IF(
 
     output wire [`FETCHSLOTWIDTH-1:0] ifToIcBus,
 
-    output wire inst_sram_en,
-    output wire [3:0] inst_sram_wen,
-    output wire [31:0] inst_sram_addr,
-    output wire [31:0] inst_sram_wdata
+    output wire instSramEn,
+    output wire [3:0] instSramWen,
+    output wire [31:0] instSramAddr,
+    output wire [31:0] instSramWdata
 );
     reg [31:0] pcReg;
     reg requestValid;
@@ -46,8 +46,8 @@ module IF(
     end
 
     assign ifToIcBus = {requestValid, pcReg};
-    assign inst_sram_en = requestValid;
-    assign inst_sram_wen = 4'b0;
-    assign inst_sram_addr = pcReg;
-    assign inst_sram_wdata = 32'b0;
+    assign instSramEn = requestValid;
+    assign instSramWen = 4'b0;
+    assign instSramAddr = pcReg;
+    assign instSramWdata = 32'b0;
 endmodule

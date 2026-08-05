@@ -27,10 +27,10 @@ module EX(
 
     output wire [`EXECUTEBYPASSWIDTH-1:0] exToRfBus,
 
-    output wire data_sram_en,
-    output wire [3:0] data_sram_wen,
-    output wire [31:0] data_sram_addr,
-    output wire [31:0] data_sram_wdata
+    output wire dataSramEn,
+    output wire [3:0] dataSramWen,
+    output wire [31:0] dataSramAddr,
+    output wire [31:0] dataSramWdata
 );
 
     reg [`ISSUEOPERANDWIDTH-1:0] issueOperandsR;
@@ -177,7 +177,7 @@ module EX(
 
     reg [3:0] byteSel;
     wire [3:0] dataRamSel;
-    wire [31:0] laneAddr = data_sram_addr;
+    wire [31:0] laneAddr = dataSramAddr;
 
 
     always @* begin
@@ -230,10 +230,10 @@ module EX(
     wire [31:0] storeData = storeMemHoldValid ? storeMemHold :
                             storeMemLive ? memRfWdata : exRfRdata2;
 
-    assign data_sram_en     = dataRamEn;
-    assign data_sram_wen    = {4{dataRamWen}}&dataRamSel;
-    assign data_sram_addr   = dataRamAddr;
-    assign data_sram_wdata  = instSb ? {4{storeData[7:0]}} :
+    assign dataSramEn     = dataRamEn;
+    assign dataSramWen    = {4{dataRamWen}}&dataRamSel;
+    assign dataSramAddr   = dataRamAddr;
+    assign dataSramWdata  = instSb ? {4{storeData[7:0]}} :
                               instSh ? {2{storeData[15:0]}} :
                                         storeData;
 
@@ -318,7 +318,7 @@ module EX(
     wire exIsLoad;
     wire exIsStore;
     wire addrInBase;
-    assign addrInBase = ~|((data_sram_addr & `CONF_ADDR_MASK) ^ `CONF_ADDR_INST);
+    assign addrInBase = ~|((dataSramAddr & `CONF_ADDR_MASK) ^ `CONF_ADDR_INST);
     assign exIsLoad = instLw | instLh | instLhu | instLb | instLbu;
     assign exIsStore = instSw | instSh | instSb;
 

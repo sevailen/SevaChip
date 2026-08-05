@@ -13,7 +13,7 @@ module ID(
 
     input wire [`DECODESLOTWIDTH-1:0] icToIdBus,
 
-    input wire [31:0] inst_sram_rdata,
+    input wire [31:0] instSramRdata,
 
     input wire [`EXECUTEBYPASSWIDTH-1:0] exToRfBus,
     input wire [`DISPATCHBYPASSWIDTH-1:0] dcToRfBus,
@@ -74,7 +74,7 @@ module ID(
 
 
 
-            queuedInstruction <= inst_sram_rdata;
+            queuedInstruction <= instSramRdata;
         end
     end
 
@@ -93,7 +93,7 @@ module ID(
         end
         else if (decodeAdvance) begin
             queueOccupied <= 1'b0;
-            activeInstructionR <= inst_sram_rdata;
+            activeInstructionR <= instSramRdata;
         end
         else if (~queueOccupied) begin
             queueOccupied <= 1'b1;
