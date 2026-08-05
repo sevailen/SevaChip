@@ -6,9 +6,9 @@ module MEM(
     input wire [`HOLDMASKWIDTH-1:0] stall,
 
     input wire [`MEMORYFRAMEWIDTH-1:0] dcToMemBus,
-    input wire [31:0] data_sram_rdata,
-    input wire [31:0] ext_sram_rdata,
-    input wire data_response_is_ext,
+    input wire [31:0] dataSramRdata,
+    input wire [31:0] extSramRdata,
+    input wire dataResponseIsExt,
 
     output wire [`COMMITFRAMEWIDTH-1:0] memToWbBus,
     
@@ -38,9 +38,9 @@ module MEM(
         end
         else if (memoryAdvance) begin
             memoryFrameR <= dcToMemBus;
-            baseReadLatch <= data_sram_rdata;
-            extensionReadLatch <= ext_sram_rdata;
-            extensionResponseR <= data_response_is_ext;
+            baseReadLatch <= dataSramRdata;
+            extensionReadLatch <= extSramRdata;
+            extensionResponseR <= dataResponseIsExt;
         end
     end
 

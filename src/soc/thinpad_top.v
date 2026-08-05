@@ -53,12 +53,7 @@ module thinpad_top #(
     output wire video_vsync,       //场同步（垂直同步）信号
     output wire video_clk,         //像素时钟输出
     output wire video_de           //行数据有效信号，用于区分消隐区
-    
-    // output wire [31:0] debug_wb_pc,
-    // output wire [3:0] debug_wb_rf_wen,
-    // output wire [4:0] debug_wb_rf_wnum,
-    // output wire [31:0] debug_wb_rf_wdata
-);
+    );
 
 /* =========== Demo code begin =========== */
 
@@ -104,52 +99,29 @@ end
 //     end
 // end
 
-//reg for base ram
-reg [31:0] base_ram_data_r;
-reg [19:0] base_ram_addr_r;
-reg [3:0] base_ram_be_n_r;
-reg base_ram_ce_n_r;
-reg base_ram_oe_n_r;
-reg base_ram_we_n_r;
-//reg for ext ram
-reg [31:0] ext_ram_data_r;
-reg [19:0] ext_ram_addr_r;
-reg [3:0] ext_ram_be_n_r;
-reg ext_ram_ce_n_r;
-reg ext_ram_oe_n_r;
-reg ext_ram_we_n_r;
-
 wire stallreq_icache;
 wire stallreq_iwb;
-wire stallreq_dcache;
-wire stallreq_dwb;
 wire stallreq_data;
 
-//cpu inst sram
 wire        cpu_inst_en;
 wire [3 :0] cpu_inst_wen;
 wire [31:0] cpu_inst_addr;
 wire [31:0] cpu_inst_wdata;
 wire [31:0] cpu_inst_rdata;
-//cpu data sram
 wire        cpu_data_en;
 wire [3 :0] cpu_data_wen;
 wire [31:0] cpu_data_addr;
 wire [31:0] cpu_data_wdata;
 wire [31:0] cpu_data_rdata;
-// routed CPU data request
 wire [2:0]  data_target_en;
 wire [3:0]  data_routed_wen;
 wire [31:0] data_routed_addr;
 wire [31:0] data_routed_wdata;
-// routed return data
 wire [31:0] base_data_rdata;
 wire [31:0] ext_data_rdata;
 wire data_response_is_ext;
-//conf
 wire [31:0] conf_rdata;
 
-//icache
 wire ird_req;
 wire [31:0] ird_addr;
 wire ireload;
@@ -161,54 +133,23 @@ wire [31:0] iwr_addr;
 wire [31:0] iwr_data;
 wire iwr_end;
 
-//dcache
-wire drd_req;
-wire [31:0] drd_addr;
-wire dreload;
-wire [255:0] dcacheline_new;
-
-wire dwr_req;
-wire [3:0] dwr_wstrb;
-wire [31:0] dwr_addr;
-wire [31:0] dwr_data;
-wire dwr_end;
-
-// assign base_ram_data = ~base_ram_we_n_r ? base_ram_data_r : 32'bz;
-// assign ext_ram_data  = ~ext_ram_we_n_r  ? ext_ram_data_r  : 32'bz;
-
-// assign base_ram_addr = base_ram_addr_r;
-// assign base_ram_be_n = base_ram_be_n_r;
-// assign base_ram_ce_n = base_ram_ce_n_r;
-// assign base_ram_oe_n = base_ram_oe_n_r;
-// assign base_ram_we_n = base_ram_we_n_r;
-
-// assign ext_ram_addr = ext_ram_addr_r;
-// assign ext_ram_be_n = ext_ram_be_n_r;
-// assign ext_ram_ce_n = ext_ram_ce_n_r;
-// assign ext_ram_oe_n = ext_ram_oe_n_r;
-// assign ext_ram_we_n = ext_ram_we_n_r;
-
 core_top u_mycpu_top(
     .clk               (clk               ),
     .resetn            (resetn            ),
-    .ext_int           (6'b0              ),
+    .extInt            (6'b0              ),
     .externalHold      (stallreq_icache | stallreq_iwb | stallreq_data | stallreq_bdata),
-    .inst_sram_en      (cpu_inst_en       ),
-    .inst_sram_wen     (cpu_inst_wen      ),
-    .inst_sram_addr    (cpu_inst_addr     ),
-    .inst_sram_wdata   (cpu_inst_wdata    ),
-    .inst_sram_rdata   (cpu_inst_rdata    ),
-    .data_sram_en      (cpu_data_en       ),
-    .data_sram_wen     (cpu_data_wen      ),
-    .data_sram_addr    (cpu_data_addr     ),
-    .data_sram_wdata   (cpu_data_wdata    ),
-    .data_sram_rdata   (cpu_data_rdata    ),
-    .ext_sram_rdata    (ext_data_rdata    ),
-    .data_response_is_ext (data_response_is_ext)
-    // .debug_wb_pc       (debug_wb_pc       ),
-    // .debug_wb_rf_wen   (debug_wb_rf_wen   ),
-    // .debug_wb_rf_wnum  (debug_wb_rf_wnum  ),
-    // .debug_wb_rf_wdata (debug_wb_rf_wdata )
+    .instSramEn        (cpu_inst_en       ),
+    .instSramWen       (cpu_inst_wen      ),
+    .instSramAddr      (cpu_inst_addr     ),
+    .instSramWdata     (cpu_inst_wdata    ),
+    .instSramRdata     (cpu_inst_rdata    ),
+    .dataSramEn        (cpu_data_en       ),
+    .dataSramWen       (cpu_data_wen      ),
+    .dataSramAddr      (cpu_data_addr     ),
+    .dataSramWdata     (cpu_data_wdata    ),
+    .dataSramRdata     (cpu_data_rdata    ),
+    .extSramRdata      (ext_data_rdata    ),
+    .dataResponseIsExt (data_response_is_ext)
 );
 
 data_access_router u_data_access_router(
@@ -260,37 +201,6 @@ iCache u_icache(
     .cacheline_new  (icacheline_new)
 );
 
-// cache_top u_dcache(
-//     .clk           (clk           ),
-//     .resetn        (resetn        ),
-//     .stallreq      (stallreq_dcache      ),
-//     .sram_en       (data_sram_en       ),
-//     .sram_wen      (data_sram_wen      ),
-//     .sram_addr     (data_sram_addr     ),
-//     .sram_wdata    (data_sram_wdata    ),
-//     .sram_rdata    (data_sram_rdata    ),
-//     .rd_req        (drd_req        ),
-//     .rd_addr       (drd_addr       ),
-//     .reload        (dreload        ),
-//     .cacheline_new (dcacheline_new )
-// );
-
-// write_buffer u_dcache_write_buffer(
-//     .clk        (clk        ),
-//     .resetn     (resetn     ),
-//     .stallreq   (stallreq_dwb   ),
-//     .sram_en    (data_sram_en    ),
-//     .sram_wen   (data_sram_wen   ),
-//     .sram_addr  (data_sram_addr  ),
-//     .sram_wdata (data_sram_wdata ),
-//     .sram_rdata ( ),
-//     .wr_end     (dwr_end     ),
-//     .wr_req     (dwr_req     ),
-//     .wr_wstrb   (dwr_wstrb   ),
-//     .wr_addr    (dwr_addr    ),
-//     .wr_data    (dwr_data    )
-// );
-
 sram_ctrl u_ramAccessHub(
     .clk            (clk            ),
     .ramSampleClock (ramSampleClock ),
@@ -319,16 +229,6 @@ sram_ctrl u_ramAccessHub(
     .iwr_data       (iwr_data       ),
     .iwr_end        (iwr_end        ),
 
-    // .drd_req        (drd_req        ),
-    // .drd_addr       (drd_addr       ),
-    // .dreload        (dreload        ),
-    // .dcacheline_new (dcacheline_new ),
-    // .dwr_req        (dwr_req        ),
-    // .dwr_wstrb      (dwr_wstrb      ),
-    // .dwr_addr       (dwr_addr       ),
-    // .dwr_data       (dwr_data       ),
-    // .dwr_end        (dwr_end        )
-    
     .data_sram_en      (data_target_en[1]  ),
     .data_sram_wen     (data_routed_wen   ),
     .data_sram_addr    (data_routed_addr  ),
@@ -342,49 +242,6 @@ sram_ctrl u_ramAccessHub(
     .bd_rdata          (bd_rdata          ),
     .bd_stallreq       (stallreq_bdata    )
 );
-
-
-// //in
-//     assign cpu_inst_rdata = base_ram_data;
-//     assign inst_sram_rdata = base_ram_data;
-//     assign data_sram_rdata = ext_ram_data;
-
-// //out
-// always @ (posedge clk) begin
-//     if (!resetn) begin
-//         base_ram_addr_r <= 19'b0;
-//         base_ram_be_n_r <= 4'b0;
-//         base_ram_ce_n_r <= 1'b1;
-//         base_ram_oe_n_r <= 1'b1;
-//         base_ram_we_n_r <= 1'b1;
-//         base_ram_data_r <= 32'b0;
-
-//         ext_ram_addr_r <= 19'b0;
-//         ext_ram_be_n_r <= 4'b0;
-//         ext_ram_ce_n_r <= 1'b1;
-//         ext_ram_oe_n_r <= 1'b1;
-//         ext_ram_we_n_r <= 1'b1;
-//         ext_ram_data_r <= 32'b0;
-//     end
-//     else begin
-//         base_ram_addr_r <= inst_sram_en ? inst_sram_addr[21:2] : cpu_inst_addr[21:2];
-//         base_ram_be_n_r <= (|inst_sram_wen) ? ~inst_sram_wen : 4'b0;
-//         base_ram_ce_n_r <= ~cpu_inst_en & ~inst_sram_en;
-//         base_ram_oe_n_r <= ~(cpu_inst_en & ~(|cpu_inst_wen)) & ~(inst_sram_en & ~(|inst_sram_wen));
-//         base_ram_we_n_r <= ~(cpu_inst_en & (|cpu_inst_wen)) & ~(inst_sram_en & (|inst_sram_wen));
-//         base_ram_data_r <= inst_sram_wdata;
-
-//         ext_ram_addr_r <= data_sram_addr[21:2];
-//         ext_ram_be_n_r <= (|data_sram_wen) ? ~data_sram_wen : 4'b0;
-//         ext_ram_ce_n_r <= ~data_sram_en;
-//         ext_ram_oe_n_r <= ~(data_sram_en & ~(|data_sram_wen));
-//         ext_ram_we_n_r <= ~(data_sram_en & (|data_sram_wen));
-//         ext_ram_data_r <= data_sram_wdata;
-//     end
-// end
-
-// wire a;
-
 serialPortBank #(
     .CLK_FREQ_HZ (CPU_FREQ_HZ)
 ) u_serialPortBank(
@@ -397,7 +254,6 @@ serialPortBank #(
     .conf_rdata (conf_rdata ),
     .txd        (txd        ),
     .rxd        (rxd        ),
-    // .led        (leds        ),
     .switch     (8'b0     )
 );
 
