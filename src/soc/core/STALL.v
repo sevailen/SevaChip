@@ -6,29 +6,22 @@ module STALL(
     input wire loadInterlock,
     input wire externalHold,
 
-    // output reg flush,
-    // output reg [31:0] new_pc,
+
+
     output reg [`HOLDMASKWIDTH-1:0] stall
 );  
     always @ (*) begin
-        if (rst) begin
-            stall = `HOLDMASKWIDTH'b0;
-        end
-        else if (externalHold) begin
-            stall = `HOLDMASKWIDTH'b00011111;
-        end
-        else if (executeInterlock) begin
-            stall = `HOLDMASKWIDTH'b00011111;
-        end
-        else if (branchInterlock) begin
+        stall = `HOLDMASKWIDTH'b0;
+        if (loadInterlock)
             stall = `HOLDMASKWIDTH'b00001111;
-        end
-        else if (loadInterlock) begin
+        if (branchInterlock)
             stall = `HOLDMASKWIDTH'b00001111;
-        end
-        else begin
+        if (executeInterlock)
+            stall = `HOLDMASKWIDTH'b00011111;
+        if (externalHold)
+            stall = `HOLDMASKWIDTH'b00011111;
+        if (rst)
             stall = `HOLDMASKWIDTH'b0;
-        end
     end
 
 endmodule

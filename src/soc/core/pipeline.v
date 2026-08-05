@@ -49,8 +49,8 @@ module pipeline(
 
     wire [`REDIRECTWIDTH-1:0] bpBus;
     wire [`REDIRECTWIDTH-1:0] bpToExBus;
-    wire [`REDIRECTWIDTH-1:0] exBrBus;   // EX 产出的分支纠正 (分支预测模式, 唯一)
-    wire exBrIndirect;                   // jr/jalr 标志 (EX->预测器, 排除出 BTB)
+    wire [`REDIRECTWIDTH-1:0] exBrBus;
+    wire exBrIndirect;
     wire exBrValid;
     wire exBrTaken;
     IF u_IF(
@@ -75,14 +75,13 @@ module pipeline(
         .icToIdBus (icToIdBus )
     );
 
-    // 分支预测模式(唯一模式, 延迟槽已删): brBus 由 EX 驱动; 实例化 branchPredictor
     assign brBus = exBrBus;
     branchPredictor u_branchPredictor(
     	.clk          (clk          ),
         .rst          (rst          ),
         .stall        (stall        ),
         .ifPc        (ifToIcBus[31:0]),
-        .icValid     (icToIdBus[`DECODESLOTWIDTH-1]),  // IC 槽 ce (bit 32)
+        .icValid     (icToIdBus[`DECODESLOTWIDTH-1]),
         .brBus       (brBus       ),
         .brValid    (exBrValid    ),
         .brTaken    (exBrTaken    ),

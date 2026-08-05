@@ -3,7 +3,7 @@
 module ID(
     input wire clk,
     input wire rst,
-    // input wire flush,
+
     input wire [`HOLDMASKWIDTH-1:0] stall,
     
     output wire loadInterlock,
@@ -23,7 +23,7 @@ module ID(
     output wire [`ISSUEOPERANDWIDTH-1:0] idToExPayload,
     output wire [`ISSUEPACKETWIDTH-1:0] idToExToken,
 
-    input wire [`REDIRECTWIDTH-1:0] brBus   // EX 分支纠正: 冲刷 ID 输入寄存器
+    input wire [`REDIRECTWIDTH-1:0] brBus
 );
 
     reg [`DECODESLOTWIDTH-1:0] decodeSlotR;
@@ -53,8 +53,8 @@ module ID(
     reg [31:0] queuedInstruction;
     reg [31:0] activeInstructionR;
 
-    // ID only holds or reloads on the current stall masks; redirect invalidation
-    // is independent so the stall cone cannot reach the slot resets.
+
+
     (* max_fanout = 32 *) wire decodeAdvance = (stall[2]==`ADVANCE);
 
     always @ (posedge clk) begin
@@ -71,9 +71,9 @@ module ID(
             queuedInstruction <= 32'b0;
         end
         else if (~queueOccupied) begin
-            // Pre-sample while the one-entry buffer is empty. The sample is
-            // consumed only after flag is set, so its CE stays local instead
-            // of inheriting the deep iCache/idLoad control cone.
+
+
+
             queuedInstruction <= inst_sram_rdata;
         end
     end
@@ -163,7 +163,7 @@ module ID(
     wire [2:0] selRfDst;
 
     wire [31:0] rfRdata1, rfRdata2, rdata1, rdata2;
-    // wire [31:0] bru_rdata1, bru_rdata2;
+
 
     registerBank u_registerBank(
     	.clk    (clk    ),
@@ -176,9 +176,9 @@ module ID(
         .wdata  (wbRfWdata  )
     );
 
-    // EX/DC 中的乘法结果尚未经过寄存器，不能走普通 ID 前递：EX 值属于旧
-    // pipeline slot，DC 值则会把 Wallace Stage2+CPA 拉回 ID 时序。命中者由
-    // 下方 interlock 阻塞；MEM 中已寄存的结果沿现有前递或专用 EX 旁路使用。
+
+
+
     assign rdata1 = (exRfWe & ~exIsMulGpr & |exRfWaddr & ~|(exRfWaddr ^ rs)) ? exRfWdata :
                     (dcRfWe & ~dcIsMulGpr & |dcRfWaddr & ~|(dcRfWaddr ^ rs)) ? dcRfWdata :
                     (memRfWe & |memRfWaddr & ~|(memRfWaddr ^ rs)) ? memRfWdata :
@@ -207,8 +207,8 @@ module ID(
         end
     end
 
-    // mult/multu 在 DC 才晚绑定结果；ID 对其真实 HI/LO 消费者停到 MEM，
-    // 因此不能让长的 DC 乘法组合结果进入普通 HI/LO 前递。
+
+
     assign hi = exHiWe ? exHiI :
                 dcHiWe & ~dcIsMulHilo ? dcHiI :
                 memHiWe ? memHiI :
@@ -235,7 +235,7 @@ module ID(
 
     wire instAdd,  instAddi,  instAddu,  instAddiu;
     wire instSub,  instSubu,  instSlt,   instSlti;
-    wire instSltu, instSltiu;   // instDiv/instDivu 随除法器剥离删除
+    wire instSltu, instSltiu;
     wire instMult, instMultu, instAnd,   instAndi;
     wire instLui,  instNor,   instOr,    instOri;
     wire instXor,  instXori,  instSllv,  instSll;
@@ -296,13 +296,12 @@ module ID(
     assign instSlti    = opD[6'b00_1010];
     assign instSltu    = opD[6'b00_0000] & saD[5'b0_0000] & funcD[6'b10_1011];
     assign instSltiu   = opD[6'b00_1011];
-    // 除法器剥离: instDiv/instDivu 译码删除(不再进 hiloOp 总线)。恢复见 docs/div_strip_restore.md
-    // assign instDiv     = opD[6'b00_0000] & rdD[5'b0_0000] & saD[5'b0_0000] & funcD[6'b01_1010];
-    // assign instDivu    = opD[6'b00_0000] & rdD[5'b0_0000] & saD[5'b0_0000] & funcD[6'b01_1011];
+
+
     assign instMul     = opD[6'b01_1100] & saD[5'b0_0000] & funcD[6'b00_0010];
     assign instMult    = opD[6'b00_0000] & rdD[5'b0_0000] & saD[5'b0_0000] & funcD[6'b01_1000];
     assign instMultu   = opD[6'b00_0000] & rdD[5'b0_0000] & saD[5'b0_0000] & funcD[6'b01_1001];
-    // Booth operands are carried in the pure payload's final 64 bits.
+
     assign idMulValid  = instMul | instMult | instMultu;
     assign idMulSigned = instMul | instMult;
     assign instAnd     = opD[6'b00_0000] & saD[5'b0_0000] & funcD[6'b10_0100];
@@ -348,33 +347,33 @@ module ID(
     assign instMfc0    = opD[6'b01_0000] & rsD[5'b0_0000] & saD[5'b0_0000] & (inst[5:3]==3'b000);
     assign instMtc0    = opD[6'b01_0000] & rsD[5'b0_0100] & saD[5'b0_0000] & (inst[5:3]==3'b000);
 
-    // rs to reg1
+
     assign selAluSrc1[0] = instAdd | instAddiu | instAddu | instSubu | instOri | instOr | instSw | instLw 
                            | instXor | instSltu | instSlt | instSlti | instSltiu | instAddi | instSub 
                            | instAnd | instAndi | instNor | instXori | instSllv | instSrav | instSrlv
                            | instLb | instLbu | instLh | instLhu | instSb | instSh
                            | instMul;
 
-    // pc to reg1
+
     assign selAluSrc1[1] = instJal | instBltzal | instBgezal | instJalr;
 
-    // sa_zero_extend to reg1
+
     assign selAluSrc1[2] = instSll | instSra | instSrl;
 
     
-    // rt to reg2
+
     assign selAluSrc2[0] = instAdd | instAddu | instSubu | instSll | instOr | instXor | instSltu | instSlt
                            | instSub | instAnd | instNor | instSllv | instSra | instSrav | instSrl | instSrlv
                            | instMul;
     
-    // imm_sign_extend to reg2
+
     assign selAluSrc2[1] = instLui | instAddiu | instSw | instLw | instSlti | instSltiu | instAddi | instLb
                            | instLbu | instLh | instLhu | instSb | instSh;
 
-    // 32'b8 to reg2
+
     assign selAluSrc2[2] = instJal | instBltzal | instBgezal | instJalr;
 
-    // imm_zero_extend to reg2
+
     assign selAluSrc2[3] = instOri | instAndi | instXori;
 
 
@@ -437,17 +436,15 @@ module ID(
                       selAluSrc2[2] ? `SRC2_KIND_CONST_8 :
                       selAluSrc2[3] ? `SRC2_KIND_ZERO_IMM : `SRC2_KIND_RF;
 
-    // load and store enable
+
     assign dataRamEn = |memoryCode;
     assign dataRamWen = |memoryCode[2:0];
 
-    // 0 from alu_res ; 1 from ld_res
+
     assign selRfRes = |memoryCode[7:3];
 
-    // Step1.3: 删除 exIsStore/exIsLoad & exAddrInBase 两项固定气泡 —— 它们的作用是
-    // 仲裁"数据访 BaseRAM 与取指共抢 iCache 口"; 族B解耦(数据走独立 bd 通道)后
-    // 取指口不再被抢, 固定气泡失去存在理由, 删除以回收 IPC(STREAM 每条 BaseRAM
-    // load 省 1 拍, 共 ~786K 拍)。
+
+
     wire idIsStore = instSw | instSh | instSb;
     wire idIsBranch = instBeq | instBne | instBgez | instBgtz | instBlez | instBltz
                       | instBgezal | instBltzal | instJr | instJalr;
@@ -467,22 +464,22 @@ module ID(
     wire dcLoadHitRs = dispatchRead & dcHitRs;
     wire dcLoadHitRt = dispatchRead & dcHitRt;
 
-    // Store-data 短前递: EX-load 的第一拍仍停; load 到 DC 后, 仅当相关只在
-    // store.rt(写数据)上时放行, 下一拍由 MEM 已寄存/格式化的数据覆盖 EX store data。
-    // 若 EX 有更年轻的同名生产者, rdata2 已按优先级取它, 不得再被旧 DC load 覆盖。
+
+
+
     wire storeRtFromMem = idIsStore & dcLoadHitRt & ~dcLoadHitRs & ~exHitRt;
 
-    // 乘法 GPR 结果只在进入 MEM 后才是寄存后安全源。相邻消费者在 EX 命中时
-    // 停顿；生产者到 DC 后，所有消费者保守再停到普通 MEM->ID 前递可用，避免
-    // 旁路进入 branchUnit/CTRL、AGU 或 BaseRAM store hold 关键路径。
+
+
+
     wire exMulRaw = exIsMulGpr & ((usesRs & exHitRs) | (usesRt & exHitRt));
     wire dcMulRawRs = dcIsMulGpr & usesRs & dcHitRs
                        & ~(exRfWe & ~exIsMulGpr & exHitRs);
     wire dcMulRawRt = dcIsMulGpr & usesRt & dcHitRt
                        & ~(exRfWe & ~exIsMulGpr & exHitRt);
     wire dcMulEarlyRaw = dcMulRawRs | dcMulRawRt;
-    // HI/LO 不进入通用 ALU 旁路。年轻的 EX mult/multu 必须压住更老、已在
-    // DC/MEM 的同类结果；消费者一直等到年轻结果进入 MEM 的寄存前递点。
+
+
     wire exMulHiloRaw = exIsMulHilo & (usesHi | usesLo);
     wire dcMulHiloRaw = dcIsMulHilo
                           & ((usesHi & ~exHiWe) | (usesLo & ~exLoWe));
@@ -490,16 +487,16 @@ module ID(
     assign loadInterlock = exLoadHitRs & usesRs | exLoadHitRt & usesRt
                              | dcLoadHitRs & usesRs
                              | dcLoadHitRt & usesRt & (~idIsStore | exHitRt)
-                             // Step1.2 AGU-use 气泡: load/store 的基址(rs)恰为 EX 中指令
-                             // 的结果时停 1 拍(agBase 已删 EX 组合源, 见上)。生产者若是
-                             // load, 与上面 load-use 项重叠, 无害。
+
+
+
                              | dataRamEn & exHitRs
                              | exMulRaw | dcMulEarlyRaw
                              | exMulHiloRaw | dcMulHiloRaw;
 
 
 
-    // regfile store enable
+
     assign rfWe = instOri | instLui | instAddiu | instSubu | instJal | instAddu | instSll | instOr 
                  | instLw | instXor | instSltu | instSlt | instSlti | instSltiu | instAdd | instAddi
                  | instSub | instAnd | instAndi | instNor | instXori | instSllv | instSra | instSrav
@@ -508,37 +505,36 @@ module ID(
 
 
 
-    // store in [rd]
-    // Keep JALR out of the wide one-hot decode cone; add its rd destination
-    // at the final register-address merge so the historical critical decode
-    // path remains unchanged.
+
+
+
+
     assign selRfDst[0] = instAddu | instSubu | instSll | instOr | instXor | instSltu | instSlt | instAdd
                          | instSub | instAnd | instNor | instSllv | instSra | instSrav | instSrl | instSrlv
                          | instMflo | instMfhi | instMul;
-    // store in [rt]
+
     assign selRfDst[1] = instOri | instLui | instAddiu | instLw | instSlti | instSltiu | instAddi | instAndi
                          | instXori | instLh | instLhu | instLb | instLbu;
-    // store in [31]
+
     assign selRfDst[2] = instJal | instBltzal | instBgezal;
 
-    // JALR writes PC+8 to its encoded rd, unlike JAL/BxxAL. This local term
-    // avoids adding instJalr to selRfDst[0]'s fanout and decode reduction.
+
+
     wire [4:0] jalrRfWaddr = instJalr ? rd[4:0] : 5'b0;
 
-    // sel for regfile address
+
     assign rfWaddr = {5{selRfDst[0]}} & rd
                     | {5{selRfDst[1]}} & rt
                     | {5{selRfDst[2]}} & 32'd31
                     | jalrRfWaddr;
 
-    // Step1.2(重构准备方案 族A): AGU 基址前递专用 3:1 —— 物理上不含 EX 组合源。
-    // 原 dataRamAddr = rdata1+imm 中 rdata1 的 EX 前递项使一拍串联
-    // "EX-ALU进位链 -> exResult 4mux -> 前递mux -> AGU进位链"(16级, 120MHz WNS -0.472
-    // 的制造者)。改为: 基址只从 DC/MEM/WB 已寄存源选(对 ALU 生产者 dcRfWdata 即正确
-    // 的 exResult 寄存值); "基址=紧邻上一条EX结果"的 distance-1 情形由下方
-    // stallreqForLoad 新增项停 1 拍, 等生产者进 DC 后再取 —— 删弧条件与气泡条件
-    // 完全对应, 无竞态。rdata1(含EX前递)保留给 ALU/分支操作数, 不受影响。
-    // 新 mux 按评审A8加 |waddr 守卫(写$0不前递)。
+
+
+
+
+
+
+
     wire [31:0] agBase = (dcRfWe & ~dcIsMulGpr & ~|(dcRfWaddr ^ rs) & |dcRfWaddr) ? dcRfWdata :
                          (memRfWe & ~|(memRfWaddr ^ rs) & |memRfWaddr) ? memRfWdata :
                          (wbRfWe  & ~|(wbRfWaddr  ^ rs) & |wbRfWaddr ) ? wbRfWdata  :
@@ -577,58 +573,58 @@ module ID(
 
     assign branchInterlock = 1'b0;
 
-    // 延迟槽模式已删: 分支唯一在 EX 解析(branchPredictor+branchUnit), ID 不产出分支。
-    // idBrBus 端口一并移除(见端口声明)。
 
-    // assign rs_eq_rt = ~|(bru_rdata1 ^ bru_rdata2);
-    // assign rs_ge_z  = ~bru_rdata1[31];
-    // assign rs_gt_z  = ($signed(bru_rdata1) > 0);
-    // assign rs_le_z  = (bru_rdata1[31] | (~|bru_rdata1));
-    // assign rs_lt_z  = (bru_rdata1[31]);
 
-    // assign rs_eq_rt = (rdata1 == rdata2);
-    // assign rs_ge_z  = ~rdata1[31];
-    // assign rs_gt_z  = ($signed(rdata1) > 0);
-    // assign rs_le_z  = (rdata1[31] == 1'b1 || rdata1 == 32'b0);
-    // assign rs_lt_z  = (rdata1[31]);
 
-    // assign br_e = inst_beq & rs_eq_rt
-    //             | inst_bne & ~rs_eq_rt
-    //             | inst_bgez & rs_ge_z
-    //             | inst_bgtz & rs_gt_z
-    //             | inst_blez & rs_le_z
-    //             | inst_bltz & rs_lt_z
-    //             | inst_bltzal & rs_lt_z
-    //             | inst_bgezal & rs_ge_z
-    //             | inst_j
-    //             | inst_jr
-    //             | inst_jal
-    //             | inst_jalr;
-    // assign br_addr = inst_beq   ? (pc_plus_4 + {{14{inst[15]}},inst[15:0],2'b0}) 
-    //                : inst_bne   ? (pc_plus_4 + {{14{inst[15]}},inst[15:0],2'b0})
-    //                : inst_bgez  ? (pc_plus_4 + {{14{inst[15]}},inst[15:0],2'b0})
-    //                : inst_bgtz  ? (pc_plus_4 + {{14{inst[15]}},inst[15:0],2'b0})
-    //                : inst_blez  ? (pc_plus_4 + {{14{inst[15]}},inst[15:0],2'b0})
-    //                : inst_bltz  ? (pc_plus_4 + {{14{inst[15]}},inst[15:0],2'b0})
-    //                : inst_bltzal? (pc_plus_4 + {{14{inst[15]}},inst[15:0],2'b0})
-    //                : inst_bgezal? (pc_plus_4 + {{14{inst[15]}},inst[15:0],2'b0})
-    //                : inst_j     ? {id_pc[31:28],instr_index,2'b0}
-    //                : inst_jr    ? bru_rdata1 
-    //                : inst_jal   ? {id_pc[31:28],instr_index,2'b0} 
-    //                : inst_jalr  ? bru_rdata1 : 32'b0;
 
-    // assign br_bus = {
-    //     br_e,
-    //     br_addr
-    // };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     
 
 
 endmodule
 
-// ID-local instruction-field decoders. Keeping the proven module boundary and
-// instance names minimizes placement disturbance without retaining the old
-// generic decoder source files or module names.
+
+
+
 module idRegFieldDec (
     input wire [4:0] in,
     output wire [31:0] out
