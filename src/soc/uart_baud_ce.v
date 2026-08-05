@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 
-// Main-clock UART baud/oversample clock-enable generator.
-// The output is a one-cycle pulse; no derived clock is generated.
+
+
 module uart_baud_ce #(
     parameter integer CLK_FREQ_HZ = 142000000,
     parameter integer BAUD        = 115200,
@@ -12,8 +12,8 @@ module uart_baud_ce #(
     input  wire enable,
     output reg  ce
 );
-    // Widen operands before multiplication so parameter products cannot wrap
-    // in Verilog's 32-bit integer arithmetic during elaboration.
+
+
     localparam [63:0] BAUD_WIDE = BAUD;
     localparam [63:0] OVERSAMPLE_WIDE = OVERSAMPLE;
     localparam [63:0] RATE_PRODUCT = BAUD_WIDE * OVERSAMPLE_WIDE;

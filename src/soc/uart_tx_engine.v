@@ -53,8 +53,8 @@ module uart_tx_engine #(
                     start_pending <= 1'b1;
                 end
             end else if (start_pending) begin
-                // uart_baud_ce initializes while active; begin the start bit
-                // one clock later so every symbol still spans a full interval.
+
+
                 start_pending <= 1'b0;
             end else if (baud_ce) begin
                 if (symbols_left == 4'd1) begin

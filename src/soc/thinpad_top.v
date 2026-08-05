@@ -228,10 +228,6 @@ data_access_router u_data_access_router(
     .response_is_ext(data_response_is_ext)
 );
 
-// Step1.3(族B解耦): iCache 回归纯取指 —— 数据访 BaseRAM 不再抢取指口,
-// EX 数据地址→iCache tag→miss→stall 的组合锥物理消失。数据读走 sram_ctrl
-// 的 bd 通道(1行读缓冲), 数据写由 iCache 内聚的 store adapter 直通 sram_ctrl;
-// iwr_end 完成脉冲在 aggregate 内打一拍后失效对应 iCache set。
 wire [31:0] icache_rdata;
 wire stallreq_bdata;
 wire [31:0] bd_rdata;
@@ -340,7 +336,6 @@ sram_ctrl u_ramAccessHub(
     .data_sram_rdata   (ext_data_rdata    ),
     .stallreq          (stallreq_data     ),
 
-    // Step1.3: BaseRAM 数据读通道
     .bd_en             (data_target_en[0] ),
     .bd_wen            (data_routed_wen  ),
     .bd_addr           (data_routed_addr ),

@@ -45,8 +45,8 @@ module sram_ctrl(
     wire [31:0] extensionWriteValue;
     (* IOB = "TRUE" *) reg [31:0] sampledExtensionData;
 
-    // Legacy timing probes observe the registered pin metadata through these
-    // aliases; the owning registers now live inside the two SRAM engines.
+
+
     wire [19:0] base_ram_addr_r = base_ram_addr;
     wire [3:0] base_ram_be_n_r = base_ram_be_n;
     wire [31:0] base_ram_data_r = baseWriteValue;
@@ -54,7 +54,7 @@ module sram_ctrl(
     wire [3:0] ext_ram_be_n_r = ext_ram_be_n;
     wire [31:0] ext_ram_data_r = extensionWriteValue;
 
-    // Compatibility observation points used by the cycle-level regression.
+
     wire instructionFillActive;
     wire bufferedDataBurst;
     wire bufferMiss;

@@ -6,11 +6,11 @@
 module EX(
     input wire clk,
     input wire rst,
-    // input wire flush,
+
     input wire [`HOLDMASKWIDTH-1:0] stall,
     output wire executeInterlock,
     output wire [`REDIRECTWIDTH-1:0] brBus,
-    output wire exBrIndirect,   // jr/jalr 标志, 送预测器以排除出 BTB
+    output wire exBrIndirect,
     output wire exBrValid,
     output wire exBrTaken,
     input wire [`REDIRECTWIDTH-1:0] bpToExBus,
@@ -36,9 +36,9 @@ module EX(
     reg [`ISSUEOPERANDWIDTH-1:0] issueOperandsR;
     reg [`ISSUEPACKETWIDTH-1:0] issuePacketR;
 
-    // ID hazards insert an EX bubble, while downstream stalls hold the current
-    // EX slot. Keep those controls separate so the ID hazard cone only reaches
-    // the local valid token instead of the 280-bit payload CE.
+
+
+
     (* max_fanout = 32 *) wire executeAdvance = (stall[4]==`ADVANCE);
     wire executeSlotAdvance = (stall[3]==`ADVANCE);
     (* max_fanout = 32 *) wire multiplyAdvance = (stall[3]==`ADVANCE);
@@ -116,14 +116,14 @@ module EX(
                         (brKind == `BR_KIND_JAL) ? 12'b0000_0000_0010 :
                         (brKind == `BR_KIND_JALR) ? 12'b0000_0000_0001 : 12'b0;
 
-// alu
+
     wire [31:0] immSignExtend, immZeroExtend, saZeroExtend;
     assign immSignExtend = {{16{inst[15]}},inst[15:0]};
     assign immZeroExtend = {16'b0, inst[15:0]};
     assign saZeroExtend = {27'b0,inst[10:6]};
 
-    // aluSrc1 (ALU源1选择器输出) 扇出~124, 是 EX前递/AGU关键路径的头部肥网;
-    // 加 max_fanout 让综合就近复制该选择器、砍头部布线。功能不变。
+
+
     (* max_fanout = 32 *) wire [31:0] aluSrc1;
     wire [31:0] aluSrc2;
     wire [31:0] aluResult, exResult;
@@ -144,7 +144,7 @@ module EX(
         .aluResult  (aluResult  )
     );
 
-// load & store
+
     wire instLb = memoryCode[7];
     wire instLbu = memoryCode[6];
     wire instLh = memoryCode[5];
@@ -179,7 +179,7 @@ module EX(
     wire [3:0] dataRamSel;
     wire [31:0] laneAddr = data_sram_addr;
 
-    // 保留原译码真值表和四态 default 语义，仅删除通用模块层次。
+
     always @* begin
         case (laneAddr[1:0])
             2'b00: byteSel = 4'b0001;
@@ -203,9 +203,9 @@ module EX(
     reg storeMemHoldValid;
     wire exHold = (stall[3]==`FREEZE && stall[4]==`FREEZE);
 
-    // MEM live值仅在store进入EX后的首拍存在。数据在live拍提前捕获，使32位
-    // 数据寄存器的CE不再依赖全局stall；valid仍只在EX真实冻结时置位，保持
-    // BaseRAM多拍写期间的资格和生命周期不变。
+
+
+
     always @ (posedge clk) begin
         if (rst) begin
             storeMemHold <= 32'b0;
@@ -235,26 +235,23 @@ module EX(
     assign data_sram_addr   = dataRamAddr;
     assign data_sram_wdata  = instSb ? {4{storeData[7:0]}} :
                               instSh ? {2{storeData[15:0]}} :
-                            /*inst_sw*/ storeData;
+                                        storeData;
 
-// mul & div
+
 
     wire hiWe, loWe;
     wire [31:0] hiO, loO;
     wire [`HILOPAIRDWIDTH-1:0] hiloBus;
-    wire opMul;              // opDiv 随除法器剥离去掉
-    wire [63:0] mulResult;   // divResult 随除法器剥离去掉
+    wire opMul;
+    wire [63:0] mulResult;
 
     assign opMul = instMult | instMultu | instMul;
-    // DIV 剥离(初赛不需要 div/divu, 决赛恢复见 docs/div_strip_restore.md): opDiv 及整个除法器注释掉
-    // assign opDiv = instDiv | instDivu;
 
-    // MUL part
-    // ID->EX 接受沿同时锁存 Booth 输入；下一拍 Wallace Stage1 入寄存器。
-    // CE 只使用级间接受使能，不再串 ID 乘法译码；乘法结果有效性仍由随流水
-    // 传递的 opMul 元数据控制。非乘法接受拍改写输入寄存器不影响体系结构状态。
-    // EX 分支纠正沿，当前 ID 槽是体系结构延迟槽，仍与普通指令一样进入 EX；
-    // 更年轻的 IC/IF 错误路径由现有 brBus 冲刷。
+
+
+
+
+
     wire idMulLaunch = multiplyAdvance;
     wire currentExMulBypassWe = exTokenValid & rfWe & ~instMul & ~selRfRes;
     wire currentExHitMulRs = currentExMulBypassWe & |rfWaddr &
@@ -277,99 +274,8 @@ module EX(
     );
     assign mulResultToDc = mulResult;
 
-    // DIV part —— 除法器已整段剥离(注释掉), 决赛恢复见 docs/div_strip_restore.md
-    /* ===== DIV 剥离: seqDiv 实例 + 握手 FSM + 声明 整段注释 =====
-    wire divReadyI;
-    reg stallreqForDiv;
-    
 
-    reg [31:0] divOpdata1O;
-    reg [31:0] divOpdata2O;
-    reg divStartO;
-    reg signedDivO;
 
-    seqDiv u_seqDiv(
-    	.rst          (rst          ),
-        .clk          (clk          ),
-        .signedDivI (signedDivO ),
-        .opdata1I    (divOpdata1O    ),
-        .opdata2I    (divOpdata2O    ),
-        .startI      (divStartO      ),
-        .annulI      (1'b0      ),
-        .resultO     (divResult     ),
-        .readyO      (divReadyI      )
-    );
-
-    always @ (*) begin
-        if (rst) begin
-            stallreqForDiv = `RUN;
-            divOpdata1O = `WORD_ZERO;
-            divOpdata2O = `WORD_ZERO;
-            divStartO = `DIV_NOGO;
-            signedDivO = 1'b0;
-        end
-        else begin
-            stallreqForDiv = `RUN;
-            divOpdata1O = `WORD_ZERO;
-            divOpdata2O = `WORD_ZERO;
-            divStartO = `DIV_NOGO;
-            signedDivO = 1'b0;
-            case ({instDiv,instDivu})
-                2'b10:begin
-                    if (divReadyI == `DIV_NRDY) begin
-                        divOpdata1O = rfRdata1;
-                        divOpdata2O = rfRdata2;
-                        divStartO = `DIV_GO;
-                        signedDivO = 1'b1;
-                        stallreqForDiv = `HALT;
-                    end
-                    else if (divReadyI == `DIV_RDY) begin
-                        divOpdata1O = rfRdata1;
-                        divOpdata2O = rfRdata2;
-                        divStartO = `DIV_NOGO;
-                        signedDivO = 1'b1;
-                        stallreqForDiv = `RUN;
-                    end
-                    else begin
-                        divOpdata1O = `WORD_ZERO;
-                        divOpdata2O = `WORD_ZERO;
-                        divStartO = `DIV_NOGO;
-                        signedDivO = 1'b0;
-                        stallreqForDiv = `RUN;
-                    end
-                end
-                2'b01:begin
-                    if (divReadyI == `DIV_NRDY) begin
-                        divOpdata1O = rfRdata1;
-                        divOpdata2O = rfRdata2;
-                        divStartO = `DIV_GO;
-                        signedDivO = 1'b0;
-                        stallreqForDiv = `HALT;
-                    end
-                    else if (divReadyI == `DIV_RDY) begin
-                        divOpdata1O = rfRdata1;
-                        divOpdata2O = rfRdata2;
-                        divStartO = `DIV_NOGO;
-                        signedDivO = 1'b0;
-                        stallreqForDiv = `RUN;
-                    end
-                    else begin
-                        divOpdata1O = `WORD_ZERO;
-                        divOpdata2O = `WORD_ZERO;
-                        divStartO = `DIV_NOGO;
-                        signedDivO = 1'b0;
-                        stallreqForDiv = `RUN;
-                    end
-                end
-                default:begin
-                end
-            endcase
-        end
-    end
-    ===== DIV 剥离结束 ===== */
-
-    // mult/multu 的 HI/LO 数据在 DC→MEM 边界与 mulResult 晚绑定；EX 只保留
-    // mthi/mtlo 这类当拍已就绪的直接写入，避免把旧的 Stage2 结果提前标成有效。
     assign hiWe = instMthi;
     assign loWe = instMtlo;
 
@@ -381,11 +287,11 @@ module EX(
         loWe, loO
     };
 
-    assign executeInterlock = 1'b0;   // 乘法可连续发射；真实消费者依赖由 ID interlock 处理
+    assign executeInterlock = 1'b0;
 
-// bru (延迟槽模式已删, 分支预测为唯一模式)
-    // 分支在 EX 解析, 与预测比对产生纠正 brBus
-    // BTB 写侧只处理预测纠正事件；实际方向单独提供给 not-taken 失效。
+
+
+
     assign exBrValid = brBus[32];
 
     branchUnit u_branchUnit(
@@ -402,7 +308,7 @@ module EX(
     );
 
 
-// output
+
 
     assign exResult = instMflo ? loI 
                      : instMfhi ? hiI
