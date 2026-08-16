@@ -17,7 +17,7 @@ module DC (
     reg [`DISPATCHFRAMEWIDTH-1:0] dispatchFrameR;
     reg [`DISPATCHPACKETWIDTH-1:0] dispatchPacketR;
 
-    // Step1.1: 冒泡/装载使能显式化+max_fanout (同 EX, 见重构准备方案 Step1.1)
+    // A downstream advance turns a held dispatch slot into a bubble.
     (* max_fanout = 32 *) wire dispatchBubble = (stall[4]==`FREEZE && stall[5]==`ADVANCE);
     (* max_fanout = 32 *) wire dispatchAdvance  = (stall[4]==`ADVANCE);
 

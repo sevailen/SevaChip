@@ -5,9 +5,6 @@ module STALL(
     input wire branchInterlock,
     input wire loadInterlock,
     input wire externalHold,
-
-    // output reg flush,
-    // output reg [31:0] new_pc,
     output wire boothCaptureAdvanceA,
     output wire boothCaptureAdvanceB,
     output reg [`HOLDMASKWIDTH-1:0] stall
@@ -18,7 +15,6 @@ module STALL(
     (* KEEP = "TRUE", DONT_TOUCH = "TRUE" *)
     wire boothCaptureAdvanceBReplica;
 
-    /* verilator lint_off MODMISSING */
     (* DONT_TOUCH = "TRUE" *)
     LUT5 #(
         .INIT(32'hFFFF0001)
@@ -42,8 +38,6 @@ module STALL(
         .I4(rst),
         .O(boothCaptureAdvanceBReplica)
     );
-
-    /* verilator lint_on MODMISSING */
 
     assign boothCaptureAdvanceA = boothCaptureAdvanceAReplica;
     assign boothCaptureAdvanceB = boothCaptureAdvanceBReplica;

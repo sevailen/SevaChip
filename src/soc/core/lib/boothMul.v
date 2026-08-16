@@ -1,9 +1,9 @@
 module boothMul (
   input wire clk,
   input wire resetn,
-  input wire inEnA,      // B1: operand A capture enable
-  input wire inEnB,      // B1: operand B capture enable
-  input wire mulSigned,  // signed is 1, unsigned is 0
+  input wire inEnA,
+  input wire inEnB,
+  input wire mulSigned,
   input wire [31:0] ina,
   input wire [31:0] inb,
   output wire signed [63:0] result
@@ -44,9 +44,7 @@ module boothMul (
   assign extIna = {latchedSigned & latchedA[31], latchedA};
   assign extInb = {latchedSigned & latchedB[31], latchedB};
 
-  // The recoder uses the same radix-4 code convention as the sealed V3
-  // implementation, expressed as fixed three-bit windows instead of sixteen
-  // hand-expanded boolean blocks.
+  // The radix-4 recoder uses fixed three-bit windows.
   assign boothCode[0][0] = extIna[1] & extIna[0];
   assign boothCode[0][1] = extIna[1];
   assign partialZero[0] = ~extIna[1] & ~extIna[0];
@@ -67,8 +65,7 @@ module boothMul (
     end
   endgenerate
 
-  // The terminal sign lane is the original sign-correction lane. Its code is
-  // fixed at zero; equality of the two sign bits selects zero correction.
+  // The terminal lane supplies sign correction; equal sign bits select zero.
   assign boothCode[16] = 2'b00;
   assign partialZero[16] =
       (extIna[31] & extIna[32]) || (~extIna[31] & ~extIna[32]);

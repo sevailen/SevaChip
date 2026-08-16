@@ -1,8 +1,3 @@
-// ========================================================================
-// 分支策略: 分支预测 (branchPredictor + BTB, 分支在 EX 解析)。
-//   延迟槽模式已删除, BTB 为唯一分支处理方式, 不再需要 USE_BP 切换宏。
-// ========================================================================
-
 `define FETCHSLOTWIDTH 33
 `define DECODESLOTWIDTH 33
 `define MEMORYFRAMEWIDTH 151
@@ -19,9 +14,6 @@
 `define ADVANCE 1'b0
 `define FREEZE 1'b1
 `define ZEROVALUE 32'b0
-
-
-//除法div
 `define DIV_IDLE 2'b00
 `define DIV_ZERO 2'b01
 `define DIV_RUN 2'b10

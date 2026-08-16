@@ -2,7 +2,6 @@
 module MEM(
     input wire clk,
     input wire rst,
-    // input wire flush,
     input wire [`HOLDMASKWIDTH-1:0] stall,
 
     input wire [`MEMORYFRAMEWIDTH-1:0] dcToMemBus,
@@ -20,7 +19,7 @@ module MEM(
     reg [31:0] extensionReadLatch;
     reg extensionResponseR;
 
-    // Step1.1: 冒泡/装载使能显式化+max_fanout (同 EX, 见重构准备方案 Step1.1)
+    // A downstream advance turns a held memory slot into a bubble.
     (* max_fanout = 32 *) wire memoryBubble = (stall[5]==`FREEZE && stall[6]==`ADVANCE);
     (* max_fanout = 32 *) wire memoryAdvance  = (stall[5]==`ADVANCE);
 
@@ -58,18 +57,19 @@ module MEM(
     wire [`HILOPAIRDWIDTH-1:0] hiloBus;
     wire [7:0] memoryCode;
 
+    // Memory-frame field mapping is fixed by the MEMORYFRAMEWIDTH contract.
     assign {
-        memoryCode,         // 150:143
-        hiloBus,       // 142:77
-        memoryPc,         // 76:45
-        dataRamEn,    // 44
-        dataRamWen,   // 43
-        dataRamSel,   // 42:39
-        selRfRes,     // 38
-        rfWe,          // 37
-        rfWaddr,       // 36:32
-        exResult       // 31:0
-    } =  memoryFrameR;
+        memoryCode,
+        hiloBus,
+        memoryPc,
+        dataRamEn,
+        dataRamWen,
+        dataRamSel,
+        selRfRes,
+        rfWe,
+        rfWaddr,
+        exResult
+    } = memoryFrameR;
 
 
 
@@ -108,11 +108,11 @@ module MEM(
     assign rfWdata = (selRfRes && dataRamEn) ? formattedLoadData : exResult;
 
     assign memToWbBus = {
-        hiloBus,   // 135:70
-        memoryPc,     // 69:38
-        rfWe,      // 37
-        rfWaddr,   // 36:32
-        rfWdata    // 31:0
+        hiloBus,
+        memoryPc,
+        rfWe,
+        rfWaddr,
+        rfWdata
     };
 
     assign memToRfBus = {

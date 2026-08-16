@@ -15,7 +15,6 @@ module iCache(
     input wire inv_en,
     input wire [31:0] inv_addr,
 
-    // BaseRAM store adapter.
     input wire store_en,
     input wire [3:0] store_wen,
     input wire [31:0] store_addr,
@@ -27,7 +26,6 @@ module iCache(
     output wire [31:0] wr_addr,
     output wire [31:0] wr_data,
 
-    // Refill interface.
     output wire rd_req,
     output wire [31:0] rd_addr,
     input wire reload,
@@ -72,7 +70,6 @@ module iCache(
     assign {tag, index, offset} = sram_addr;
     assign bankSel = 8'b1 << offset[4:2];
 
-    // The live request fields remain held by the globally stalled producer.
     assign wr_req = store_en & (|store_wen);
     assign wr_wstrb = store_wen;
     assign wr_addr = store_addr;
@@ -234,9 +231,7 @@ module iCache(
         .rdataWay1     (rdataWay1)
     );
 
-    // Keep the selected word and hit way aligned with synchronous bank output.
-    // waySelR is zero for a way-0 hit and one otherwise, preserving the old
-    // way-1 fallback when neither way hits.
+    // Register word and hit-way selection to align with synchronous bank output.
     always @ (posedge clk) begin
         if (!resetn) begin
             wordSelR <= 3'b0;
