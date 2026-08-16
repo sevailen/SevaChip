@@ -2,7 +2,6 @@
 module WB(
     input wire clk,
     input wire rst,
-    // input wire flush,
     input wire [`HOLDMASKWIDTH-1:0] stall,
 
     input wire [`COMMITFRAMEWIDTH-1:0] memToWbBus,
@@ -21,7 +20,7 @@ module WB(
     reg [37:0] commitWriteR;
     reg [31:0] commitPcCodeR;
 
-    // Step1.1: 冒泡/装载使能显式化+max_fanout (同 EX, 见重构准备方案 Step1.1)
+    // A downstream advance turns a held commit slot into a bubble.
     (* max_fanout = 32 *) wire commitBubble = (stall[6]==`FREEZE && stall[7]==`ADVANCE);
     (* max_fanout = 32 *) wire commitAdvance  = (stall[6]==`ADVANCE);
 

@@ -5,11 +5,11 @@ module branchPredictor(
     input wire [`HOLDMASKWIDTH-1:0] stall,
     
     input wire [31:0] ifPc,
-    input wire icValid,      // =icToIdBus[32](IC槽ce): 冲刷/复位气泡时为0, 门控 bpE 防孤儿化到气泡槽
+    input wire icValid,
     input wire [`REDIRECTWIDTH-1:0] brBus,
     input wire brValid,
     input wire brTaken,
-    input wire brIndirect,   // 当前 EX 分支是否 jr(仅jr); 是则不分配进 BTB(jr$ra返回目标多变)。jalr 入 BTB
+    input wire brIndirect,
 
     output wire [`REDIRECTWIDTH-1:0] bpBus,
     output wire [`REDIRECTWIDTH-1:0] bpToExBus
@@ -75,10 +75,8 @@ module branchPredictor(
         end
     end
 
-    // 族E速修(Phase1顺手): BTB 写侧打一拍 —— 预测器更新非架构状态, 晚 1 拍生效
-    // 语义无影响(误预测本就由 EX 纠正)。切断"EX分支目标加法器(brTarget)->BTB
-    // 写CE/D"的深组合路径(120MHz 下最差路径 7.38ns, 12级6xCARRY4)。
-    // 注意: brE 的误预测冲刷用途(下方 idPc 清零)保持不打拍, 与 ID 冲刷同拍。
+    // Branch predictor state updates only after the EX stage resolves a branch.
+    // The registered update breaks the target path without delaying correction.
     reg brER, brTakenR, brIndirectR;
     reg [31:0] brTargetR, brPcR;
     always @ (posedge clk) begin
@@ -90,8 +88,8 @@ module branchPredictor(
             brPcR <= 32'b0;
         end
         else begin
-            // EX 槽只有真实前进时更新一次；ID hazard 会冒泡替换 EX，
-            // 但当前分支仍由 EX->DC 消费，因此以 stall[4] 判定。
+            // Update once when the EX slot advances; an ID interlock inserts a
+            // bubble behind the resolved branch.
             brER <= brValid & (stall[4] == `ADVANCE);
             brTakenR <= brTaken;
             brIndirectR <= brIndirect;
@@ -115,12 +113,12 @@ module branchPredictor(
         if (rst) begin
             valid <= 4'b0;
         end
+        // A not-taken resolution invalidates only the existing entry matching brPcR.
         else if (brER & ~brTakenR) begin
-            // 预测 taken 但实际 not-taken：原位失效，避免下次重复误预测。
             valid <= valid & ~updateHitWay;
         end
+        // A taken resolution repairs a matching target in place; only a miss uses LRU.
         else if (brER & brTakenR & ~brIndirectR) begin
-            // taken miss/目标错误：命中 PC 原位改 target，否则才按 LRU 分配。
             if (writeWay[0]) begin
                 valid[0] <= 1'b1;
                 branchHistoryPc[0] <= brPcR;
@@ -149,13 +147,10 @@ module branchPredictor(
     assign hitWay[2] = valid[2] & ~|(branchHistoryPc[2]^icPc);
     assign hitWay[3] = valid[3] & ~|(branchHistoryPc[3]^icPc);
 
-    // icValid 门控: 冲刷/复位气泡拍(ce=0) icPc 可能仍命中 BTB, 若不门控 bpE=1 会被孤儿化到
-    // EX 气泡槽 -> branchUnit nojumpErr 乱跳 -> 崩(潜在 bug, 8路曾复现)。只在气泡拍抑制, 无性能损失。
+    // A flushed IC bubble can retain a matching PC, so validity gates the BTB hit.
     assign bpE = (|hitWay) & icValid;
     assign bpTarget = (|hitWay) ? branchTarget[hitIndex] : 32'b0;
 
-    // time control
-    // ic
     always @ (posedge clk) begin
         if (rst) begin
             icPc <= 32'b0;
@@ -165,7 +160,6 @@ module branchPredictor(
         end
     end
 
-    // id
     always @ (posedge clk) begin
         if (rst) begin
             idPc <= 32'b0;
@@ -178,8 +172,7 @@ module branchPredictor(
             idBpTarget <= 32'b0;
         end
         else if (brE) begin
-            // 分支纠正只需撤销资格。PC/target 在 idBpE=0 时不可见，保持数据位
-            // 可避免把 EX 分支目标深组合路径广播到 64 个同步 reset 端点。
+            // Redirect removes only eligibility; data is ignored while idBpE is low.
             idBpE <= 1'b0;
         end
         else if (stall[2] == `ADVANCE) begin
@@ -189,7 +182,6 @@ module branchPredictor(
         end
     end
 
-    // ex
     always @ (posedge clk) begin
         if (rst) begin
             exPc <= 32'b0;

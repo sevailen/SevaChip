@@ -7,13 +7,10 @@ module branchUnit(
     input wire [31:0] rdata2,
 
     input wire [11:0] bruOp,
-
-    // output wire br_e,
-    // output wire [31:0] br_addr
     output wire [32:0] brBus,
     output wire realBrE,
     input wire [32:0] bpToExBus,
-    output wire brIndirect   // 仅 jr: jr $ra 返回目标随调用点多变, 不宜进 BTB; jalr(间接调用)入 BTB
+    output wire brIndirect
 );
 
     wire brE;
@@ -40,7 +37,8 @@ module branchUnit(
                    | nonnegativeClassTaken
                    | unconditionalTaken;
 
-    assign brIndirect = bruOp[2];   // 仅排除 jr; jalr 允许进 BTB
+    // JR targets vary by caller and are excluded from the BTB; JALR remains eligible.
+    assign brIndirect = bruOp[2];
 
     // Direct targets arrive precomputed through the ID/EX register. Only
     // register jumps select the forwarded source operand in this stage.
