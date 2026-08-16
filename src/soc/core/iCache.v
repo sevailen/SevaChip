@@ -4,18 +4,18 @@ module iCache(
 
     output wire stallreq,
 
-
+    // Fetch SRAM port. This cache is read-only from the CPU side.
     input wire sram_en,
     input wire [3:0] sram_wen,
     input wire [31:0] sram_addr,
     input wire [31:0] sram_wdata,
     output wire [31:0] sram_rdata,
 
-
+    // Retained invalidation input for parent-interface compatibility.
     input wire inv_en,
     input wire [31:0] inv_addr,
 
-
+    // BaseRAM store adapter.
     input wire store_en,
     input wire [3:0] store_wen,
     input wire [31:0] store_addr,
@@ -27,7 +27,7 @@ module iCache(
     output wire [31:0] wr_addr,
     output wire [31:0] wr_data,
 
-
+    // Refill interface.
     output wire rd_req,
     output wire [31:0] rd_addr,
     input wire reload,
@@ -42,6 +42,9 @@ module iCache(
 
     reg [63:0] lruR;
     reg lru_r;
+    reg [5:0] lruHitIndexR;
+    reg lruHitWay0R;
+    reg lruHitWay1R;
     reg [63:0] validWay0;
     reg [63:0] validWay1;
 
@@ -69,32 +72,54 @@ module iCache(
     assign {tag, index, offset} = sram_addr;
     assign bankSel = 8'b1 << offset[4:2];
 
-
+    // The live request fields remain held by the globally stalled producer.
     assign wr_req = store_en & (|store_wen);
     assign wr_wstrb = store_wen;
     assign wr_addr = store_addr;
     assign wr_data = store_wdata;
     assign store_stallreq = wr_req & ~store_end;
 
+    // lruR points at the least-recently-used way for each set. Register hit
+    // metadata first so the tag compare and PC path do not fan out to all sets.
+    always @ (posedge clk) begin
+        if (!resetn) begin
+            lruHitIndexR <= 6'b0;
+            lruHitWay0R <= 1'b0;
+            lruHitWay1R <= 1'b0;
+        end
+        else begin
+            lruHitIndexR <= index;
+            lruHitWay0R <= hitWay0;
+            lruHitWay1R <= hitWay1;
+        end
+    end
 
     always @ (posedge clk) begin
         if (!resetn) begin
             lruR <= 64'b0;
         end
-        else if (hitWay0) begin
-            lruR[index] <= 1'b1;
-        end
-        else if (hitWay1) begin
-            lruR[index] <= 1'b0;
-        end
         else if (reload) begin
             lruR[index] <= ~lruR[index];
         end
+        else if (lruHitWay0R) begin
+            lruR[lruHitIndexR] <= 1'b1;
+        end
+        else if (lruHitWay1R) begin
+            lruR[lruHitIndexR] <= 1'b0;
+        end
     end
 
-
+    // Keep the registered victim selection on the existing edge. A hit event
+    // pending for this set is newer than lruR and must be visible to a following
+    // miss before the deferred array update commits.
     always @ (posedge clk) begin
         if (!resetn) begin
+            lru_r <= 1'b0;
+        end
+        else if ((lruHitIndexR == index) & lruHitWay0R) begin
+            lru_r <= 1'b1;
+        end
+        else if ((lruHitIndexR == index) & lruHitWay1R) begin
             lru_r <= 1'b0;
         end
         else begin
@@ -102,9 +127,9 @@ module iCache(
         end
     end
 
-
-
-
+    // Invalidate one cycle after write completion. The retained invalidation
+    // input permits the unchanged parent interface; the production parent
+    // drives completion through store_end.
     reg invEnR;
     reg [5:0] invIndexR;
     always @ (posedge clk) begin
@@ -130,7 +155,7 @@ module iCache(
             if (reloadWay1) begin
                 validWay1[index] <= 1'b1;
             end
-
+            // Invalidation wins over a same-edge reload of the same set.
             if (invEnR) begin
                 validWay0[invIndexR] <= 1'b0;
                 validWay1[invIndexR] <= 1'b0;
@@ -141,7 +166,7 @@ module iCache(
     assign reloadWay0 = reload & ~lru_r;
     assign reloadWay1 = reload & lru_r;
 
-
+    // Tag RAM reads remain asynchronous; refill writes remain on the original edge.
     icache_tag u0Tag(
         .clk (clk),
         .we  (reloadWay0),
@@ -164,8 +189,8 @@ module iCache(
     assign miss = sram_en & ~(|sram_wen) & ~hit;
     assign stallreq = miss;
 
-
-
+    // A miss stalls immediately. Its aligned line address is registered and
+    // held until the existing reload pulse completes the request.
     reg missPending;
     reg [31:5] missLineAddrR;
     always @ (posedge clk) begin
@@ -189,8 +214,8 @@ module iCache(
     assign rd_req = missPending;
     assign rd_addr = {missLineAddrR, 5'b0};
 
-
-
+    // Hits read one selected word bank. Refill writes all eight banks of the
+    // registered victim way, preserving bank 0 at cacheline_new[31:0].
     assign bankEnWay0 = reloadWay0 ? 8'hff : bankSel & {8{hitWay0}};
     assign bankEnWay1 = reloadWay1 ? 8'hff : bankSel & {8{hitWay1}};
     assign bankWenWay0 = reloadWay0 ? 4'hf : 4'b0;
@@ -209,9 +234,9 @@ module iCache(
         .rdataWay1     (rdataWay1)
     );
 
-
-
-
+    // Keep the selected word and hit way aligned with synchronous bank output.
+    // waySelR is zero for a way-0 hit and one otherwise, preserving the old
+    // way-1 fallback when neither way hits.
     always @ (posedge clk) begin
         if (!resetn) begin
             wordSelR <= 3'b0;

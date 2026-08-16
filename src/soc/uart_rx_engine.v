@@ -1,8 +1,8 @@
 `timescale 1ns/1ps
 
-
-
-
+// Main-clock, synchronized UART receiver.
+// A detected low level starts a frame; each subsequent oversample enable
+// advances one of eight complete phases in the current UART symbol.
 module uart_rx_engine #(
     parameter integer CLK_FREQ_HZ = 142000000,
     parameter integer BAUD        = 115200,
@@ -38,8 +38,8 @@ module uart_rx_engine #(
     always @(posedge clk) begin
         rx_done <= 1'b0;
         if (!resetn) begin
-
-
+            // Idle-high reset also prevents a reset-release edge from being
+            // interpreted as an in-progress serial frame.
             rx_meta <= 1'b1;
             rx_sync <= 1'b1;
             active <= 1'b0;
@@ -53,18 +53,18 @@ module uart_rx_engine #(
             rx_sync <= rx_meta;
             if (!active) begin
                 if (!rx_sync) begin
-
-
-
+                    // Re-arm the oversample generator from each synchronized
+                    // start edge. This prevents phase error from accumulating
+                    // across back-to-back frames with no extra idle gap.
                     active <= 1'b1;
                     sample_phase <= 3'd0;
                     bit_index <= 4'd0;
                     sample_ones <= 2'd0;
                 end
             end else if (sample_ce) begin
-
-
-
+                // Exactly three center samples are collected. The phase-4
+                // nonblocking update is present in sample_ones before the
+                // phase-7 decision, so it participates in sample_vote.
                 if ((sample_phase == 3'd2) ||
                     (sample_phase == 3'd3) ||
                     (sample_phase == 3'd4))
@@ -74,18 +74,18 @@ module uart_rx_engine #(
                     sample_phase <= 3'd0;
                     sample_ones <= 2'd0;
                     if (bit_index == 4'd0) begin
-
+                        // Reject a false start whose center is high.
                         if (sample_vote)
                             active <= 1'b0;
                         else
                             bit_index <= 4'd1;
                     end else if (bit_index <= 4'd8) begin
-
+                        // UART data is LSB first.
                         shift_data <= {sample_vote, shift_data[7:1]};
                         bit_index <= bit_index + 1'b1;
                     end else begin
-
-
+                        // The stop bit must be high. Invalid stop bits are
+                        // discarded, while the next idle/start can recover.
                         active <= 1'b0;
                         if (sample_vote) begin
                             rx_data <= shift_data;
