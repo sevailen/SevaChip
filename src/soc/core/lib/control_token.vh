@@ -71,6 +71,7 @@
 `define SRC1_KIND_RF 2'd0
 `define SRC1_KIND_PC 2'd1
 `define SRC1_KIND_SA 2'd2
+`define SRC1_KIND_LATE_RF 2'd3
 `define SRC2_KIND_RF 2'd0
 `define SRC2_KIND_SIGN_IMM 2'd1
 `define SRC2_KIND_CONST_8 2'd2

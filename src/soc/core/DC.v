@@ -17,6 +17,7 @@ module DC (
     reg [`DISPATCHFRAMEWIDTH-1:0] dispatchFrameR;
     reg [`DISPATCHPACKETWIDTH-1:0] dispatchPacketR;
 
+    // Step1.1: 冒泡/装载使能显式化+max_fanout (同 EX, 见重构准备方案 Step1.1)
     (* max_fanout = 32 *) wire dispatchBubble = (stall[4]==`FREEZE && stall[5]==`ADVANCE);
     (* max_fanout = 32 *) wire dispatchAdvance  = (stall[4]==`ADVANCE);
 
@@ -36,7 +37,8 @@ module DC (
 
     wire dispatchValid = dispatchPacketR[`DISPATCHPACKETVALIDBIT];
     wire dispatchMultiply = dispatchPacketR[`DISPATCHPACKETMULBIT] & dispatchValid;
-    wire dispatchBaseAccess = dispatchPacketR[`DISPATCHPACKETBASEBIT] & dispatchValid;
+    wire dispatchLateMulAddResult = dispatchPacketR[`DISPATCHPACKETBASEBIT]
+                                    & dispatchValid;
     wire [7:0] dispatchMemoryCode = dispatchValid ? dispatchPacketR[`DISPATCHPACKETMEMORYMSB:`DISPATCHPACKETMEMORYLSB] : 8'b0;
     wire [65:0] dispatchHiloPair = dispatchValid ? dispatchPacketR[`DISPATCHPACKETHILOMSB:`DISPATCHPACKETHILOLSB] : 66'b0;
     wire [3:0] dispatchByteMask = dispatchValid ? dispatchPacketR[`DISPATCHPACKETBYTEMSB:`DISPATCHPACKETBYTELSB] : 4'b0;
@@ -51,6 +53,8 @@ module DC (
     wire [31:0] dispatchResult = dispatchFrameR[`DISPATCHFRAMERESULTMSB:`DISPATCHFRAMERESULTLSB];
     wire [63:0] mulResult = mulResultFromEx;
 
+    // 与 EX 中同一 Booth 实例的 Stage2 结果在 mul 元数据位于 DC 时对齐。
+    // 这里只晚绑定结果；普通指令、mthi/mtlo 和非乘法字段原样透传。
     wire dispatchMultiplyGpr = dispatchMultiply & dcRfWe;
     wire dispatchMultiplyHilo = dispatchMultiply & ~dcRfWe;
     wire [65:0] resolvedHiloPair = dispatchMultiplyHilo ? {1'b1, mulResult[63:32],
@@ -70,7 +74,9 @@ module DC (
         resolvedResult
     };
 
+    // ID already interlocks while a multiply occupies DC. Keep the late-bound
+    // Booth result on the MEM path only so it cannot feed the ID AGU cone.
     assign dcToRfBus = {dispatchMultiplyHilo, dispatchMultiplyGpr,
-                        dispatchBaseAccess, dispatchWrite, dispatchRead,
-                        resolvedHiloPair, dcRfWe, dcRfWaddr, resolvedResult};
+                        dispatchLateMulAddResult, dispatchWrite, dispatchRead,
+                        resolvedHiloPair, dcRfWe, dcRfWaddr, dispatchResult};
 endmodule

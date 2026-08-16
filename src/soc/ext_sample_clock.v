@@ -8,13 +8,10 @@ module ext_sample_clock (
     wire clkfb_buf;
     wire clk_shifted;
 
-`ifdef VERILATOR
-    assign clk_out = clk_in;
-    assign locked = ~reset;
-`else
+    /* verilator lint_off MODMISSING */
     MMCME2_BASE #(
         .BANDWIDTH("OPTIMIZED"),
-        .CLKIN1_PERIOD(7.042),
+        .CLKIN1_PERIOD(6.897),
         .DIVCLK_DIVIDE(1),
         .CLKFBOUT_MULT_F(7.000),
         .CLKOUT0_DIVIDE_F(7.000),
@@ -40,5 +37,5 @@ module ext_sample_clock (
         .I(clk_shifted),
         .O(clk_out)
     );
-`endif
+    /* verilator lint_on MODMISSING */
 endmodule

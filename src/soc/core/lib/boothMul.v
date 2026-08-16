@@ -1,8 +1,9 @@
 module boothMul (
   input wire clk,
   input wire resetn,
-  input wire inEn,
-  input wire mulSigned,
+  input wire inEnA,      // B1: operand A capture enable
+  input wire inEnB,      // B1: operand B capture enable
+  input wire mulSigned,  // signed is 1, unsigned is 0
   input wire [31:0] ina,
   input wire [31:0] inb,
   output wire signed [63:0] result
@@ -17,16 +18,25 @@ module boothMul (
   wire [1:0] boothCode [16:0];
   wire partialZero [16:0];
 
-
+  // Keep the operand capture boundary independent from the recoder cone.
+  // The two identical enables deliberately remain separate through the A/B
+  // operand banks so neither capture CE has to drive both 32-bit registers.
   always @ (posedge clk) begin
     if (!resetn) begin
       latchedSigned <= 1'b0;
       latchedA <= 32'b0;
-      latchedB <= 32'b0;
     end
-    else if (inEn) begin
+    else if (inEnA) begin
       latchedSigned <= mulSigned;
       latchedA <= ina;
+    end
+  end
+
+  always @ (posedge clk) begin
+    if (!resetn) begin
+      latchedB <= 32'b0;
+    end
+    else if (inEnB) begin
       latchedB <= inb;
     end
   end
@@ -34,9 +44,9 @@ module boothMul (
   assign extIna = {latchedSigned & latchedA[31], latchedA};
   assign extInb = {latchedSigned & latchedB[31], latchedB};
 
-
-
-
+  // The recoder uses the same radix-4 code convention as the sealed V3
+  // implementation, expressed as fixed three-bit windows instead of sixteen
+  // hand-expanded boolean blocks.
   assign boothCode[0][0] = extIna[1] & extIna[0];
   assign boothCode[0][1] = extIna[1];
   assign partialZero[0] = ~extIna[1] & ~extIna[0];
@@ -57,15 +67,15 @@ module boothMul (
     end
   endgenerate
 
-
-
+  // The terminal sign lane is the original sign-correction lane. Its code is
+  // fixed at zero; equality of the two sign bits selects zero correction.
   assign boothCode[16] = 2'b00;
   assign partialZero[16] =
       (extIna[31] & extIna[32]) || (~extIna[31] & ~extIna[32]);
 
-
-
-
+  // Negative Booth digits use an inverted shifted operand. Their two's
+  // complement +1 terms are carried as a separate compressor operand, avoiding
+  // a separate carry-propagating negation chain while preserving exact sums.
   wire signed [64:0] extInb65 = {{32{extInb[32]}}, extInb};
   wire signed [64:0] invInb65 = ~extInb65;
   wire [64:0] boothCorrection;
@@ -131,9 +141,9 @@ module boothMul (
     end
   endgenerate
 
-
-
-
+  // Wallace tree. The correction mask is a separate operand, so every +1
+  // correction participates in the same carry-save sum rather than being ORed
+  // into a negative partial product.
   wire signed [64:0] temp1S [5:0];
   wire signed [64:0] carry [13:0];
   assign {carry[ 0], temp1S[0]} = compress3(partialProd[16], partialProd[15], partialProd[14]);
