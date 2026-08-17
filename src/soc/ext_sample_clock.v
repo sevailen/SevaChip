@@ -10,7 +10,7 @@ module ext_sample_clock (
 
     MMCME2_BASE #(
         .BANDWIDTH("OPTIMIZED"),
-        .CLKIN1_PERIOD(6.897),
+        .CLKIN1_PERIOD(7.092),
         .DIVCLK_DIVIDE(1),
         .CLKFBOUT_MULT_F(7.000),
         .CLKOUT0_DIVIDE_F(7.000),
