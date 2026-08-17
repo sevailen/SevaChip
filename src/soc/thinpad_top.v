@@ -1,7 +1,7 @@
 `default_nettype none
 
 module thinpad_top #(
-    parameter CPU_FREQ_HZ = 144000000
+    parameter CPU_FREQ_HZ = 141000000
 )(
     input wire clk_50M,           //50MHz 时钟输入
     input wire clk_11M0592,       //11.0592MHz 时钟输入（备用，可不用）
