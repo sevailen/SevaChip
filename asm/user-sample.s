@@ -15,8 +15,7 @@ __start:
     ori   $t7, $t7, 0x0F0F     # t7 = 0x0F0F0F0F
     lui   $t8, 0x0101
     ori   $t8, $t8, 0x0101     # t8 = 0x01010101
-    ori   $v1, $zero, 0        # v1 = 累加和 = 0
-
+    ori   $v1, $zero, 0        
 loop:
     lw    $t0, 0($s0)          # t0 = v
     srl   $t1, $t0, 1
