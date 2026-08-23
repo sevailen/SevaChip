@@ -5,20 +5,17 @@
 
 __start:
 .text
-    lui   $s0, 0x8020          # s0 = 0x80200000（输入指针）
-    lui   $s1, 0x8040          # s1 = 0x80400000（输入结束）
-    lui   $s2, 0x8040          # s2 = 0x80400000（输出指针）
+    lui   $s0, 0x8040          # s0 = 0x80200000（输入指针）
+    lui   $s1, 0x8050          # s1 = 0x80400000（输入结束）
+    lui   $s2, 0x8050          # s2 = 0x80400000（输出指针）
     #计算32bit中1的个数
     #t0,t1,t2是使用的临时寄存器
-    lui   $t5, 0x5555
-    ori   $t5, $t5, 0x5555     # t5 = 0x55555555
-    lui   $t6, 0x3333
-    ori   $t6, $t6, 0x3333     # t6 = 0x33333333
-    lui   $t7, 0x0F0F
-    ori   $t7, $t7, 0x0F0F     # t7 = 0x0F0F0F0F
-    lui   $t8, 0x0101
-    ori   $t8, $t8, 0x0101     # t8 = 0x01010101
-    ori   $v1, $zero, 0        # v1 = 累加和 = 0
+    lui   $s3, 0x5555
+    ori   $s3, $s3, 0x5555     # 0x55555555
+    lui   $s4, 0x3333
+    ori   $s4, $s4, 0x3333     # 0x33333333
+    lui   $s5, 0x0f0f
+    ori   $s5, $s5, 0x0f0f     # 0x0F0F0F0F
 
 loop:
     beq $s0,$s1,end
@@ -31,37 +28,35 @@ loop:
     nor $t3,$t3,$zero
     #0->-1, #1->1 
     
+    
     #计算32bit中1的个数
-    srl   $t1, $t0, 1
+    srl   $t1, $t3, 1
     and   $t1, $t1, $s3
-    and   $t2, $t0, $s3
-    addu  $t0, $t1, $t2        # 2位组,得到2bit中1的个数
+    and   $t2, $t3, $s3
+    addu  $t3, $t1, $t2        # 2位组,得到2bit中1的个数
 
-    srl   $t1, $t0, 2
+    srl   $t1, $t3, 2
     and   $t1, $t1, $s4
-    and   $t2, $t0, $s4
-    addu  $t0, $t1, $t2        # 4位组
+    and   $t2, $t3, $s4
+    addu  $t3, $t1, $t2        # 4位组
 
-    srl   $t1, $t0, 4
+    srl   $t1, $t3, 4
     and   $t1, $t1, $s5
     and   $t2, $t0, $s5
-    addu  $t0, $t1, $t2        # 8位组：每字节 ≤ 8
+    addu  $t3, $t1, $t2        # 8位组：每字节 ≤ 8
 
-    srl   $t1, $t0, 16
-    addu  $t0, $t0, $t1        # 低16位 = (b2+b3)<<8 | (b0+b1)
-    srl   $t1, $t0, 8
-    addu  $t0, $t0, $t1        # 低8位 = 总和 ≤ 32
-    andi  $t0, $t0, 0xFF       # t0 = popcount(v)
-    addu  $v0, $v0, $t0        # 累加,得到1的个数
-    sll $v0,$v0,1
-    addiu $v0,$v0,-32           #res = v1 + v0 = -(32-x) + x = 2x - 32 
-    
-    sw $v0,0($s2)
+    srl   $t1, $t3, 16
+    addu  $t3, $t3, $t1        # 低16位 = (b2+b3)<<8 | (b0+b1)
+    srl   $t1, $t3, 8
+    addu  $t3, $t3, $t1        # 低8位 = 总和 ≤ 32
+    andi  $t3, $t3, 0xFF       # t0 = popcount(v)
+    sw $t3,0($s2)
+
     j loop
     addiu $s2,$s2,4
     
 
-#v1 = 32 - v0
+#v1 = 32 - v0   #-1
 #res = v1 + v0 = -(32-x) + x = 2x - 32 
     
 end:
