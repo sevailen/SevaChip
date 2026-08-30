@@ -1,20 +1,97 @@
-# NSCSCC 2026 个人赛初赛提交模板
+# SevaChip — 七级流水 MIPS32 处理器
 
-本仓库用于提交 LoongArch 或 MIPS SoC 设计，asm编译仅决赛阶段启用。
+单发射、顺序执行的 32 位 MIPS CPU，集成指令 Cache、分支目标缓冲器与流水乘法器。设计以提高有效时钟频率、保持连续发射和缩短访存等待为目标，最高频率可达144Mhz。
 
-## 文件放置规范
+|            |                                                  |
+| ---------- | ------------------------------------------------ |
+| 架构       | MIPS32 子集，单发射顺序执行                      |
+| 流水级     | IF → IC → ID → EX → DC → MEM → WB          |
+| 指令 Cache | 4 KiB，两路组相联，64 组 × 8 字（32 B）行       |
+| 分支预测   | 4 项 BTB + 三位树形 LRU，EX 解析纠正             |
+| 乘法器     | Radix-4 Booth + Wallace 树，两级流水             |
+| 访存       | BaseRAM burst 引擎、ExtRAM 独立状态机、MMIO 串口 |
 
-- src/soc/：放置可由 Vivado 直接读取的 RTL，顶层模块必须命名为 thinpad_top。
-- src/soc/xilinx_ip/<ip_name>/：每个 Xilinx IP 使用独立目录，只提交 .xci 或 .xcix。
-- run_vivado/constraints/：放置板级引脚、时钟和时序约束 .xdc。
-- asm/：提供 Makefile_la、Makefile_mips 和汇编入口。决赛阶段只保留目标架构的 Makefile，删除架构尾缀并命名为 Makefile，再编写 .s 程序。
-- src/vivado_cannot/：放置 Vivado 不能直接综合的生成型 HDL 工程或说明。
-- design.pdf：提交设计说明文档。
+## 流水线
 
-不要提交 Vivado 自动生成的 project/、.Xil/、*.runs/、*.cache/、ip_user_files/、*.dcp、*_stub.* 或网表文件。
+| 级  | 主要功能                                 | 关键控制                                |
+| --- | ---------------------------------------- | --------------------------------------- |
+| IF  | 更新 PC、发出取指请求                    | 顺序 / 预测目标 / EX 重定向三选一       |
+| IC  | 读 iCache，处理缺失与回填                | 命中保持、缺失停顿、回填完成失效        |
+| ID  | 指令预采样队列、译码、读寄存器、相关检查 | 产生操作数载荷与控制令牌、互锁判定      |
+| EX  | ALU、地址生成、分支解析、乘法发射        | 前递选择、访存请求、分支纠正            |
+| DC  | 对齐执行结果与乘法结果                   | 结果 / 控制元数据晚绑定                 |
+| MEM | 读取并格式化存储器返回数据               | 响应来源选择、`LB/LBU/LH/LHU/LW` 对齐 |
+| WB  | 提交 GPR、HI/LO 与调试信息               | 最终写回路径与提交有效位                |
 
-## 提交要求
+操作数载荷（256 bit）与控制令牌（33 bit）分离传递：ID 的相关判定锥只驱动窄令牌的时钟使能，不触碰宽载荷。停顿由 8 位 hold mask 逐级表达，冲突时只冻结必要的前级或向 EX 插入气泡，而不是整条流水线无条件停顿。
 
-参赛者通常只修改 src/soc/、src/vivado_cannot/、run_vivado/constraints/、asm/、README.md 和 design.pdf。
+## 分层旁路与互锁
 
-.gitlab-ci.yml 与 run_vivado/flow/** 为受控流程文件，未经维护者确认不要修改。
+普通整数结果按 EX→DC→MEM→WB 优先级前递到 ID。尚未寄存的结果不回灌译码级，改由更晚的专用路径供给：
+
+- **late-load** — DC 中已寄存的 load 数据可直接在 EX 供 `AND/OR/XOR/NOR` 与立即数 `SLL` 使用。这些操作无进位传播，不会拉长关键路径。
+- **late-MUL-ADD** — `MUL` 后仅以 `rs` 依赖其结果的 `ADDU` 被单独识别，从 MEM 已寄存的乘积取操作数，避免把 Wallace/CPA 长路径拉回 ID。
+- **store 数据短旁路** — 相关只落在 `store.rt` 写数据端时 store 继续推进；外部 SRAM 多周期保持时数据先锁存到本地寄存器，防止物理端口被后续周期覆盖。
+- 地址生成、分支比较等长组合路径的消费者一律保守停顿，等生产者到达安全寄存点。
+
+HI/LO 不进入通用 ALU 旁路；`MULT/MULTU` 结果在 DC 晚绑定，其消费者等到结果进入 MEM 的寄存前递点。
+
+## 分支预测
+
+4 项全相联 BTB，每项保存分支 PC、目标地址与有效位，四项并行比较后由三位树形 LRU 选择替换项。预测目标在 IF 参与下一 PC 选择，随 IC、ID 传递到 EX；EX 比较预测方向、实际方向与实际目标，出错时重定向 IF 并使 IC、ID 中更年轻的指令失效（2 拍代价）。BTB 更新延后一拍写入，缩短 EX 分支目标到预测表写端的组合路径。`JR` 目标随调用点变化，不进 BTB；保留 MIPS 延迟槽语义，纠正目标为 `PC+8`。
+
+## ICache
+
+地址划分为 `Tag[31:11] / Index[10:5] / Offset[4:2]`，每路使用独立的 Tag RAM 和 8 个数据 Bank，每组维护一位替换状态。命中时只读取目标路的目标字；缺失时锁存对齐行地址、按已寄存的 LRU 选 victim，从 BaseRAM 连续回填八个字，回填完成后更新 Tag/valid。命中元数据先寄存再更新 LRU 阵列，避免 tag 比较扇出到全部 64 组。store 写回完成后延一拍失效对应组。
+
+## 流水乘法器
+
+Radix-4 Booth 将 32 位乘数切成 17 个三位窗口，生成 17 个部分积。负 Booth 数字的取反与 +1 修正项作为独立压缩操作数进入 carry-save 网络，避免额外的进位传播取反链。多级 3:2 压缩后寄存，末级 CPA 产出 64 位结果。乘法允许每拍连续发射，`MULT/MULTU` 的高低 32 位在 DC 与控制令牌对齐后写入 HI/LO，`MUL` 的低 32 位写通用寄存器，真正的消费者由 ID 互锁保护。
+
+## 访存子系统
+
+iCache 回填、CPU 数据访问、BaseRAM 读缓冲与 ExtRAM 状态机分开处理。kseg0/kseg1 经固定映射去段后按地址位 22 分流：
+
+| 物理地址                       | 目标                          |
+| ------------------------------ | ----------------------------- |
+| `0x0000_0000 – 0x003F_FFFF` | BaseRAM                       |
+| `0x0040_0000 – 0x007F_FFFF` | ExtRAM                        |
+| 其余                           | MMIO（串口数据 / 状态寄存器） |
+
+BaseRAM 数据读取用 32 位单字缓冲维护行号、有效位和逐字就绪状态，避免一次请求在多个流水周期重复驱动物理端口；与 Cache 回填共享物理端口时按「写入 > Cache 回填 > 数据读」仲裁。ExtRAM 由独立状态机完成请求、等待与相移采样（270° 移相时钟），把 SRAM I/O 采样延迟挡在 CPU 组合路径之外。外部访问发生多周期停顿时，流水线只保持需要冻结的前端与 store 数据寄存器。
+
+## 时序导向的实现手法
+
+关键控制信号加 `max_fanout` 约束限制扇出；`STALL` 中手工实例化两个带 `KEEP`/`DONT_TOUCH` 的 `LUT5` 副本，使 Booth 的 A/B 操作数寄存器各有独立 CE 驱动器；SRAM 地址与数据寄存器用 `IOB="TRUE"` 推入 IOB；ID 设一项指令预采样队列，把指令 SRAM 返回数据与 ID 深层互锁控制解耦。
+
+## 指令集
+
+已实现 44 条：
+
+| 类别     | 指令                                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------------------- |
+| 算术     | `ADD` `ADDI` `ADDU` `ADDIU` `SUB` `SUBU` `SLT` `SLTI` `SLTU` `SLTIU`                |
+| 逻辑     | `AND` `ANDI` `OR` `ORI` `XOR` `XORI` `NOR` `LUI`                                        |
+| 移位     | `SLL` `SLLV` `SRL` `SRLV` `SRA` `SRAV`                                                      |
+| 乘法     | `MUL` `MULT` `MULTU` `MFHI` `MFLO` `MTHI` `MTLO`                                          |
+| 分支跳转 | `BEQ` `BNE` `BGEZ` `BGTZ` `BLEZ` `BLTZ` `BGEZAL` `BLTZAL` `J` `JAL` `JR` `JALR` |
+| 访存     | `LB` `LBU` `LH` `LHU` `LW` `SB` `SH` `SW`                                               |
+
+
+## 目录结构
+
+```
+src/soc/
+├── thinpad_top.v              顶层：时钟、复位、外设连接
+├── core/
+│   ├── core_top.v pipeline.v  CPU 封装与七级数据通路
+│   ├── IF IC ID EX DC MEM WB  各流水级
+│   ├── STALL.v                停顿掩码生成
+│   ├── iCache.v               指令 Cache
+│   └── lib/                   ALU、分支单元、BTB、Booth 乘法器、寄存器堆、地址映射
+├── sram_ctrl.v                BaseRAM burst 引擎 + ExtRAM 状态机
+├── data_access_router.v       数据访问地址分流
+├── ext_sample_clock.v         ExtRAM 相移采样时钟
+├── uart_*.v serialPortBank.v  串口控制器与 MMIO 寄存器
+└── xilinx_ip/                 PLL、Tag RAM、Cache Bank 的 .xci
+```
