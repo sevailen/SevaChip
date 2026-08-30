@@ -1,4 +1,4 @@
-# SevaChip — 七级流水 MIPS32 处理器
+# SevaChip — 七级流水 MIPS32 处理器（访存稳定版）
 
 单发射、顺序执行的 32 位 MIPS CPU，集成指令 Cache、分支目标缓冲器与流水乘法器。设计以提高有效时钟频率、保持连续发射和缩短访存等待为目标，最高频率可达144Mhz。
 
@@ -76,7 +76,6 @@ BaseRAM 数据读取用 32 位单字缓冲维护行号、有效位和逐字就�
 | 乘法     | `MUL` `MULT` `MULTU` `MFHI` `MFLO` `MTHI` `MTLO`                                          |
 | 分支跳转 | `BEQ` `BNE` `BGEZ` `BGTZ` `BLEZ` `BLTZ` `BGEZAL` `BLTZAL` `J` `JAL` `JR` `JALR` |
 | 访存     | `LB` `LBU` `LH` `LHU` `LW` `SB` `SH` `SW`                                               |
-
 
 ## 目录结构
 
